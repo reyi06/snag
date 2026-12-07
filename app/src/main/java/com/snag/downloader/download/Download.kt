@@ -1,5 +1,6 @@
 package com.snag.downloader.download
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,13 +8,16 @@ import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -501,16 +505,32 @@ class DownloadWorker(
                 DOWNLOAD_MUX to true,
             )
         )
+        postNotification(
+            NOTIFICATION_ID,
+            notification(
+                title = "Downloading ${index + 1}/$total",
+                text = if (overall >= 100) "Merging video + audio" else "Downloading video + audio",
+                progress = overall,
+                indeterminate = false,
+            ),
+        )
+    }
+
+    /**
+     * Posting is best effort: on Android 13+ the permission can be denied, and a missing
+     * notification must never affect the download itself.
+     */
+    private fun postNotification(id: Int, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         runCatching {
-            NotificationManagerCompat.from(applicationContext).notify(
-                NOTIFICATION_ID,
-                notification(
-                    title = "Downloading ${index + 1}/$total",
-                    text = if (overall >= 100) "Merging video + audio" else "Downloading video + audio",
-                    progress = overall,
-                    indeterminate = false,
-                ),
-            )
+            NotificationManagerCompat.from(applicationContext).notify(id, notification)
         }
     }
 
@@ -607,18 +627,15 @@ class DownloadWorker(
                 DOWNLOAD_INDETERMINATE to (totalBytes <= 0L),
             )
         )
-        runCatching {
-            NotificationManagerCompat.from(applicationContext)
-                .notify(
-                    NOTIFICATION_ID,
-                    notification(
-                        title = "Downloading ${index + 1}/$total",
-                        text = fileName,
-                        progress = overall,
-                        indeterminate = false,
-                    ),
-                )
-        }
+        postNotification(
+            NOTIFICATION_ID,
+            notification(
+                title = "Downloading ${index + 1}/$total",
+                text = fileName,
+                progress = overall,
+                indeterminate = false,
+            ),
+        )
     }
 
     private fun ensureChannel() {
@@ -674,10 +691,7 @@ class DownloadWorker(
             .setContentIntent(openApp())
             .setAutoCancel(true)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(applicationContext)
-                .notify(DONE_NOTIFICATION_ID, notification)
-        }
+        postNotification(DONE_NOTIFICATION_ID, notification)
     }
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
