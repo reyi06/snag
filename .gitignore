@@ -17,6 +17,7 @@ captures/
 *.idsig
 *.aab
 *.sha256
+signing.properties
 
 # OS noise
 .DS_Store

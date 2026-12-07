@@ -16,6 +16,32 @@ Snag follows [Semantic Versioning](https://semver.org/) and [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-07
+
+### Added
+
+- **Instagram sign-in for private posts** - an optional sign-in under Settings opens Instagram's own login page in the app. The session lets the on-device extractor resolve posts your account can already see. Snag never sees the password, and the session cookie is passed to the extractor in memory rather than written to disk.
+- **Quality sheet with real numbers** - each option now states what it would save for the post in front of you: resolution, codec, container and estimated size. Tapping a row applies it and closes the sheet.
+- **One save per link** - clipboard auto-save identifies a link by its platform id, so re-copying a post, or copying the same post with different tracking parameters, no longer queues it twice.
+
+### Changed
+
+- The quality preference now selects that codec when the post offers it (H.265, H.264, AV1, VP9) and falls back to the best available stream when it does not. Previously the codec was only a tiebreak, so both `Highest` options saved the same file.
+- **Signing key rotated.** This build is signed with a new release key, so it cannot install over an earlier Snag. Uninstall the previous version first; saved files in `Downloads/Snag` stay on the device, but history, settings and bookmarks are cleared.
+
+### Fixed
+
+- A stopped or interrupted download batch no longer fails every remaining file: the queue survives and the retry resumes, skipping files that already landed.
+- The download queue is written atomically, and a failure to queue marks the affected rows instead of crashing the app.
+- One unreadable history entry no longer wipes the whole library.
+- Cancelling a batch or profile load now stops the work instead of resolving the remaining links.
+- Transient messages ("Queued", "No link in clipboard") were dismissed before they could appear.
+- Scroll mode reads the clipboard only once the window has focus, and the floating crown retries when the overlay was refused.
+- A page's poster image no longer replaces its video, and relative media URLs from page markup are resolved before saving.
+- A single YouTube video link carrying `list=` resolves as that video instead of a playlist; the forced yt-dlp refresh respects its retry cooldown; expired cached info is evicted.
+- TikTok's creator-embed bot check is no longer retried five times before falling back.
+- Download notifications respect a denied notification permission.
+
 ## [0.8.3] - 2026-10-28
 
 ### Added
