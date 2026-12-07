@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -661,35 +662,74 @@ private fun MediaResult(
 
     if (qualityOpen) {
         QualityDialog(
+            bundle = bundle,
             selected = quality,
-            onSelect = onQualityChange,
+            onSelect = {
+                onQualityChange(it)
+                qualityOpen = false
+            },
             onDismiss = { qualityOpen = false },
         )
     }
 }
 
+/** What one option would actually save for [bundle]: `2160p · H.265 · MP4 · ~88 MB`. */
+private fun qualityFacts(bundle: MediaBundle, option: QualityPreference): String? {
+    val videos = bundle.variants.filter { it.kind == MediaKind.VIDEO }
+    val unwatermarked = videos.filter { it.label != "watermarked" }.ifEmpty { videos }
+    val pool = unwatermarked.ifEmpty { bundle.variants }
+    if (pool.isEmpty()) return null
+    val variant = bundle.copy(variants = pool)
+        .bestVariant(preferH265 = option.preferH265, preferHighest = option.preferHighest)
+        ?: return null
+    return listOfNotNull(
+        variant.height.takeIf { it > 0 }?.let { "${it}p" },
+        when (variant.codec) {
+            Codec.H265 -> "H.265"
+            Codec.H264 -> "H.264"
+            Codec.AV1 -> "AV1"
+            Codec.VP9 -> "VP9"
+            Codec.UNKNOWN -> null
+        },
+        variant.extension.uppercase(),
+        variant.estimatedBytes?.takeIf { it > 0L }?.let { "~${formatBytes(it)}" },
+    ).joinToString(" · ")
+}
+
 @Composable
 private fun QualityDialog(
+    bundle: MediaBundle,
     selected: QualityPreference,
     onSelect: (QualityPreference) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp),
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = scheme.surface,
             tonalElevation = 0.dp,
         ) {
-            Column(Modifier.padding(20.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Text(
-                    "Default quality",
+                    "Save quality",
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Spacer(Modifier.height(10.dp))
-                QualityPreference.entries.forEach { option ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Used for every save from now on.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                QualityPreference.entries.forEachIndexed { index, option ->
+                    if (index > 0) {
+                        HorizontalDivider(thickness = 1.dp, color = scheme.outline)
+                    }
+                    val facts = qualityFacts(bundle, option)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -699,7 +739,7 @@ private fun QualityDialog(
                                 role = Role.RadioButton,
                                 onClick = { onSelect(option) },
                             )
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
@@ -707,18 +747,19 @@ private fun QualityDialog(
                             onClick = null,
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            option.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Done")
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                option.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (facts != null) {
+                                Text(
+                                    facts,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -314,7 +314,8 @@ internal object YouTubeMedia {
                     isFhd = format.height >= 1080,
                     codec = codecOf(format.vcodec),
                     estimatedBytes = format.fileSize.takeIf { it > 0 }
-                        ?: format.fileSizeApproximate.takeIf { it > 0 },
+                        ?: format.fileSizeApproximate.takeIf { it > 0 }
+                        ?: estimatedFromBitrate(format.tbr, info.duration),
                     fileExtension = format.ext?.takeIf { it in setOf("mp4", "webm") },
                 )
             )
@@ -351,12 +352,18 @@ internal object YouTubeMedia {
         )
     }
 
+    /** DASH formats often omit filesize; bitrate × duration is close enough for a label. */
+    private fun estimatedFromBitrate(tbrKbps: Int, durationSeconds: Int): Long? =
+        if (tbrKbps > 0 && durationSeconds > 0) tbrKbps * 125L * durationSeconds else null
+
     private fun codecOf(value: String?): Codec {
         val codec = value.orEmpty().lowercase()
         return when {
             codec.contains("avc") || codec.contains("h264") -> Codec.H264
             codec.contains("hvc") || codec.contains("hev") ||
                 codec.contains("h265") || codec.contains("bytevc1") -> Codec.H265
+            codec.contains("av01") || codec.contains("av1") -> Codec.AV1
+            codec.contains("vp09") || codec.contains("vp9") -> Codec.VP9
             else -> Codec.UNKNOWN
         }
     }

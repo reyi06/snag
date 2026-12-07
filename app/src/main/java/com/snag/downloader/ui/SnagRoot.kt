@@ -58,7 +58,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -233,17 +232,6 @@ private fun ActiveDownloadBar(download: ActiveDownload) {
     }
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024.0) {
-        return String.format(Locale.US, if (mb >= 100.0) "%.0f MB" else "%.1f MB", mb)
-    }
-    val gb = mb / 1024.0
-    return String.format(Locale.US, "%.1f GB", gb)
-}
 
 @Composable
 private fun SnagBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {

@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snag.downloader.R
 import com.snag.downloader.data.DownloadStatus
+import java.util.Locale
 
 /* --------------------------------------------------------------------------------------------
  * Tokens
@@ -782,4 +783,16 @@ fun ScreenHeader(
         }
         trailing?.invoke()
     }
+}
+
+/** One byte formatter for estimates, the download bar and library rows. */
+internal fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) {
+        return String.format(Locale.US, if (mb >= 100.0) "%.0f MB" else "%.1f MB", mb)
+    }
+    return String.format(Locale.US, "%.1f GB", mb / 1024.0)
 }

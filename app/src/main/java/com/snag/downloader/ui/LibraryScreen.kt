@@ -479,12 +479,3 @@ private fun relativeTime(timestamp: Long): String {
     }
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 KB"
-    val kb = bytes / 1024.0
-    return when {
-        kb < 1024 -> "${kb.toInt().coerceAtLeast(1)} KB"
-        kb < 1024 * 1024 -> String.format(Locale.US, "%.1f MB", kb / 1024)
-        else -> String.format(Locale.US, "%.1f GB", kb / 1024 / 1024)
-    }
-}
