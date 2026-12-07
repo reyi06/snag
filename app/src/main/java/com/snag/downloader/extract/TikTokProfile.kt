@@ -231,6 +231,9 @@ class TikTokProfileExtractor(
                 return data.optJSONObject(path)
                     ?: data.optJSONObject("$path/")
                     ?: throw ExtractionException.NoMedia("profile", "creator embed payload was missing")
+            } catch (e: ExtractionException.Blocked) {
+                // A bot check is definitive; retrying only spends the profile's time budget.
+                throw e
             } catch (t: Throwable) {
                 last = t
                 if (attempt < attempts - 1) {

@@ -39,9 +39,11 @@ internal class QuickSaveOverlay(
     private var baseIconColor = if (lowProfile) WHITE else GOLD
     private var pendingState: CaptureFeedbackState? = null
 
-    fun attach() {
-        if (view != null || !Settings.canDrawOverlays(context)) return
-        val wm = windowManager ?: return
+    /** Adds the view to the window. Returns false when the overlay cannot be shown. */
+    fun attach(): Boolean {
+        if (view != null) return true
+        if (!Settings.canDrawOverlays(context)) return false
+        val wm = windowManager ?: return false
         val metrics = context.resources.displayMetrics
         val layout = WindowManager.LayoutParams(
             size,
@@ -141,6 +143,7 @@ internal class QuickSaveOverlay(
             pendingState?.let(::render)
             pendingState = null
         }
+        return view != null
     }
 
     fun render(state: CaptureFeedbackState) {

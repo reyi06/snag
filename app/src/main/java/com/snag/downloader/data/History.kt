@@ -9,12 +9,14 @@ import com.snag.downloader.core.ProfileBundle
 import com.snag.downloader.core.SourcePlatform
 import com.snag.downloader.core.StrategyFailure
 import com.snag.downloader.core.UrlParser
+import com.snag.downloader.core.UrlIdentity
 import com.snag.downloader.core.ExtractionException
 import com.snag.downloader.extract.TikTokProfileExtractor
 import com.snag.downloader.extract.TikTokProfileFallback
 import com.snag.downloader.extract.TikTokProfileUrl
 import com.snag.downloader.extract.YouTubePlaylistExtractor
 import com.snag.downloader.extract.YouTubePlaylistUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,6 +38,8 @@ data class HistoryEntry(
     val createdAt: Long,
     /** Short reason shown when [status] is FAILED. */
     val error: String? = null,
+    /** Canonical identity of [url]; see [UrlIdentity]. Used to save a link once. */
+    val sourceId: String? = null,
 )
 
 /**
@@ -122,6 +126,7 @@ class HistoryStore(context: Context) {
             status = DownloadStatus.QUEUED,
             bytes = 0L,
             createdAt = id,
+            sourceId = UrlIdentity.of(bundle.sourceUrl),
         )
     }
 
@@ -136,10 +141,12 @@ class HistoryStore(context: Context) {
 
     private fun read(): List<HistoryEntry> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { index -> array.getJSONObject(index).toEntry() }
-        }.getOrDefault(emptyList())
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        // Decode per entry: one unreadable object must not erase the whole library on the
+        // next write(), which persists whatever read() returned.
+        return (0 until array.length()).mapNotNull { index ->
+            runCatching { array.getJSONObject(index).toEntry() }.getOrNull()
+        }
     }
 
     private fun write(entries: List<HistoryEntry>) {
@@ -163,6 +170,9 @@ class HistoryStore(context: Context) {
         bytes = optLong("bytes"),
         createdAt = optLong("createdAt"),
         error = optString("error").takeIf { it.isNotBlank() },
+        // Entries written before ids existed fall back to their URL.
+        sourceId = optString("sourceId").takeIf { it.isNotBlank() }
+            ?: UrlIdentity.of(optString("url")),
     )
 
     private fun HistoryEntry.toJson() = JSONObject().apply {
@@ -179,6 +189,7 @@ class HistoryStore(context: Context) {
         put("bytes", bytes)
         put("createdAt", createdAt)
         put("error", error.orEmpty())
+        put("sourceId", sourceId.orEmpty())
     }
 
     private companion object {
@@ -199,6 +210,19 @@ sealed interface Outcome {
         val failures: List<StrategyFailure> = emptyList(),
     ) : Outcome
 }
+
+/**
+ * runCatching, except cancellation still unwinds. Swallowing it here kept a cancelled
+ * batch resolving every remaining link instead of stopping.
+ */
+private inline fun <T> attempt(block: () -> T): T? =
+    try {
+        block()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        null
+    }
 
 class MediaRepository(
     private val registry: ExtractorRegistry,
@@ -222,7 +246,7 @@ class MediaRepository(
             val items = mutableListOf<MediaBundle>()
             for ((index, candidate) in urls.take(20).withIndex()) {
                 onProgress("Reading batch link ${index + 1}.")
-                val bundle = runCatching { registry.resolve(candidate).bundle }.getOrNull()
+                val bundle = attempt { registry.resolve(candidate).bundle }
                 if (bundle != null) items.add(bundle)
             }
             if (items.isNotEmpty()) {
@@ -245,11 +269,11 @@ class MediaRepository(
 
         if (YouTubePlaylistUrl.isPlaylist(url)) {
             val started = System.currentTimeMillis()
-            val playlist = runCatching {
+            val playlist = attempt {
                 withTimeoutOrNull(180_000) {
                     youtubePlaylists.fetch(url, onProgress)
                 }
-            }.getOrNull()
+            }
             if (playlist != null) {
                 return Outcome.Profile(
                     profile = playlist,
@@ -262,9 +286,9 @@ class MediaRepository(
         // Handles look like /@name; video links keep the normal pipeline.
         if (TikTokProfileUrl.handle(url) != null) {
             val started = System.currentTimeMillis()
-            val directProfile = runCatching {
+            val directProfile = attempt {
                 withTimeoutOrNull(30_000) { profiles.fetchDirect(url, forceFullProfile) }
-            }.getOrNull()
+            }
             if (directProfile != null) {
                 return Outcome.Profile(
                     profile = directProfile,
@@ -272,7 +296,7 @@ class MediaRepository(
                     elapsedMs = System.currentTimeMillis() - started,
                 )
             }
-            val tikwmProfile = runCatching { TikTokProfileFallback.fetch(url) }.getOrNull()
+            val tikwmProfile = attempt { TikTokProfileFallback.fetch(url) }
             if (tikwmProfile != null) {
                 return Outcome.Profile(
                     profile = tikwmProfile,

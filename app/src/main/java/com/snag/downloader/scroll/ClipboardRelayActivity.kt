@@ -37,7 +37,12 @@ class ClipboardRelayActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        window.decorView.postDelayed({ readClipboard() }, 120)
+        // Android 10+ only serves the clipboard to a window that has focus, so this
+        // fallback must not run before focus arrives; onWindowFocusChanged is the
+        // usual path.
+        window.decorView.postDelayed({
+            if (hasWindowFocus()) readClipboard()
+        }, 300)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

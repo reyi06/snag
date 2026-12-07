@@ -75,9 +75,11 @@ fun SnagRoot(vm: SnagViewModel) {
     }
 
     LaunchedEffect(message) {
-        if (message == null) return@LaunchedEffect
+        val text = message ?: return@LaunchedEffect
+        // Show first, clear after dismissal: clearing the state first changes this
+        // effect's key and cancels the snackbar on its first suspension.
+        snackbar.showSnackbar(text)
         vm.consumeMessage()
-        snackbar.showSnackbar(message)
     }
 
     SnagBackground {

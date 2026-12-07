@@ -143,73 +143,61 @@ class DownloadWorker(
             return Result.failure()
         }
 
-        try {
-            val app = applicationContext as SnagApp
-            val history = app.history
-            ensureChannel()
+        val app = applicationContext as SnagApp
+        val history = app.history
+        ensureChannel()
 
-            var saved = 0
-            var failed = 0
+        var saved = 0
+        var failed = 0
 
-            for ((index, job) in jobs.withIndex()) {
-                if (isStopped) {
-                    markRemaining(history, jobs, index, "Cancelled")
-                    failed += jobs.size - index
-                    break
-                }
-
-                history.update(job.historyId, DownloadStatus.RUNNING)
-                runCatching {
-                    setForeground(foreground(index, jobs.size, job.fileName, 0))
-                }
-                setProgress(
-                    workDataOf(
-                        DOWNLOAD_INDEX to index,
-                        DOWNLOAD_TOTAL to jobs.size,
-                        DOWNLOAD_PROGRESS to 0,
-                        DOWNLOAD_INDETERMINATE to true,
-                    )
-                )
-
-                try {
-                    transfer(job, index, jobs.size)
-                    saved++
-                } catch (c: CancellationException) {
-                    history.update(job.historyId, DownloadStatus.FAILED, error = "Cancelled")
-                    markRemaining(history, jobs, index + 1, "Cancelled")
-                    throw c
-                } catch (t: Throwable) {
-                    history.update(
-                        job.historyId,
-                        DownloadStatus.FAILED,
-                        error = describe(t),
-                    )
-                    failed++
-                }
+        for ((index, job) in jobs.withIndex()) {
+            // A stop keeps the queue file, and the file itself skips jobs that already
+            // landed, so a retry resumes the batch instead of re-downloading it.
+            if (isStopped) return Result.retry()
+            if (history.get(job.historyId)?.status == DownloadStatus.DONE) {
+                saved++
+                continue
             }
 
-            notifyFinished(saved, failed)
-            return Result.success()
-        } finally {
-            queueFile?.delete()
+            history.update(job.historyId, DownloadStatus.RUNNING)
+            runCatching {
+                setForeground(foreground(index, jobs.size, job.fileName, 0))
+            }
+            setProgress(
+                workDataOf(
+                    DOWNLOAD_INDEX to index,
+                    DOWNLOAD_TOTAL to jobs.size,
+                    DOWNLOAD_PROGRESS to 0,
+                    DOWNLOAD_INDETERMINATE to true,
+                )
+            )
+
+            try {
+                transfer(job, index, jobs.size)
+                saved++
+            } catch (c: CancellationException) {
+                // Keep this file and the rest of the batch queued: the work is retried
+                // with the same queue file, and a FAILED row would hide that.
+                throw c
+            } catch (t: Throwable) {
+                history.update(
+                    job.historyId,
+                    DownloadStatus.FAILED,
+                    error = describe(t),
+                )
+                failed++
+            }
         }
+
+        notifyFinished(saved, failed)
+        queueFile?.delete()
+        return Result.success()
     }
 
     private fun queueFile(): File? {
         val name = inputData.getString(KEY_QUEUE_FILE)?.takeIf { it.isNotBlank() } ?: return null
         if (name.contains('/') || name.contains('\\')) return null
         return File(applicationContext.filesDir, name).takeIf { it.isFile }
-    }
-
-    private fun markRemaining(
-        history: com.snag.downloader.data.HistoryStore,
-        jobs: List<DownloadJob>,
-        from: Int,
-        reason: String,
-    ) {
-        for (index in from until jobs.size) {
-            history.update(jobs[index].historyId, DownloadStatus.FAILED, error = reason)
-        }
     }
 
     /**
@@ -740,7 +728,17 @@ object DownloadScheduler {
         // only the queue file name through the worker.
         val payload = JSONArray().apply { jobs.forEach { put(it.encode()) } }.toString()
         val queueFile = File(context.filesDir, "download-queue-${UUID.randomUUID()}.json")
-        queueFile.writeText(payload)
+
+        // Write then rename: a kill mid-write must not leave a truncated queue that the
+        // worker decodes as empty and drops.
+        val partial = File(queueFile.parentFile, "${queueFile.name}.part")
+        try {
+            partial.writeText(payload)
+            if (!partial.renameTo(queueFile)) throw IOException("Could not write the download queue")
+        } catch (t: Throwable) {
+            partial.delete()
+            throw t
+        }
 
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setInputData(workDataOf(KEY_QUEUE_FILE to queueFile.name))

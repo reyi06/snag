@@ -12,6 +12,7 @@ import com.snag.downloader.core.Strategy
 import com.snag.downloader.core.UrlParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Last-resort strategy: read what the page already tells crawlers.
@@ -29,13 +30,17 @@ class OpenGraphStrategy(
         val page = Http.get(url, userAgent)
         val meta = MetaParser.parse(page.body)
 
-        val video = meta["og:video:secure_url"]
-            ?: meta["og:video:url"]
-            ?: meta["og:video"]
-            ?: HtmlVideo.firstSrc(page.body)
-        val image = meta["og:image:secure_url"]
-            ?: meta["og:image"]
-            ?: HtmlVideo.firstPoster(page.body)
+        val video = (
+            meta["og:video:secure_url"]
+                ?: meta["og:video:url"]
+                ?: meta["og:video"]
+                ?: HtmlVideo.firstSrc(page.body)
+            )?.absolute(page.finalUrl)
+        val image = (
+            meta["og:image:secure_url"]
+                ?: meta["og:image"]
+                ?: HtmlVideo.firstPoster(page.body)
+            )?.absolute(page.finalUrl)
 
         if (video == null && image == null) {
             throw ExtractionException.NoMedia(id, "no og:video, og:image or <video> in page")
@@ -45,7 +50,9 @@ class OpenGraphStrategy(
             if (video != null) {
                 add(MediaVariant(kind = MediaKind.VIDEO, url = video, label = "source"))
             }
-            if (image != null) {
+            // The poster is a cover, not a second downloadable item: adding it as an IMAGE
+            // variant made the UI offer "Save photo" and hide the video entirely.
+            if (video == null && image != null) {
                 add(MediaVariant(kind = MediaKind.IMAGE, url = image, label = "cover"))
             }
         }
@@ -68,6 +75,10 @@ class GenericExtractor : Extractor {
     override val platform: SourcePlatform = SourcePlatform.GENERIC
     override fun strategies(): List<Strategy> = listOf(OpenGraphStrategy())
 }
+
+/** Page markup often carries a root-relative URL; a bare one cannot be downloaded. */
+private fun String.absolute(base: String): String? =
+    toHttpUrlOrNull()?.toString() ?: base.toHttpUrlOrNull()?.resolve(this)?.toString()
 
 internal object MetaParser {
 

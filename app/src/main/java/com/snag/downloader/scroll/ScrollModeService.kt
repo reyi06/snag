@@ -81,13 +81,16 @@ class ScrollModeService : Service() {
 
     private fun showOverlay() {
         if (overlay != null) return
-        overlay = QuickSaveOverlay(
+        val candidate = QuickSaveOverlay(
             context = this,
             lowProfile = settings.lowProfileCrown,
             opacity = settings.scrollOverlayOpacity,
         ) {
             ClipboardRelayActivity.launch(this)
-        }.also { it.attach() }
+        }
+        // Only hold on to an overlay that reached the window; otherwise every later
+        // attempt would short-circuit on a non-null reference that shows nothing.
+        if (candidate.attach()) overlay = candidate
     }
 
     private fun startForegroundCompat() {

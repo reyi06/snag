@@ -21,6 +21,7 @@ import com.snag.downloader.core.ProfileBundle
 import com.snag.downloader.core.SourcePlatform
 import com.snag.downloader.core.StrategyFailure
 import com.snag.downloader.core.UrlParser
+import com.snag.downloader.core.UrlIdentity
 import com.snag.downloader.core.bestVariant
 import com.snag.downloader.data.DownloadStatus
 import com.snag.downloader.data.HistoryEntry
@@ -240,17 +241,20 @@ class SnagViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Clipboard entry point used when the app gains focus.
      *
-     * Only known TikTok/Instagram/Facebook links are accepted. The same clipboard value is
-     * handled once per process so returning to the app does not queue the same file twice.
-     * Profile links resolve normally but are not auto-downloaded; the user still picks what
-     * to save from the grid.
+     * Only known TikTok/Instagram/Facebook links are accepted, and a link is queued at
+     * most once: the check uses [UrlIdentity] so the same video shared with different
+     * tracking parameters, or reached through a re-paste, is not saved twice.
+     * Profile links resolve normally but are not auto-downloaded; the user still picks
+     * what to save from the grid.
      */
     fun autoFromClipboard(text: String?): Boolean {
         val url = text?.let { UrlParser.firstUrl(it) } ?: return false
         if (!isAutoUrl(url)) return false
-        val key = autoKey(url)
-        val alreadyInHistory = store.all().any { autoKey(it.url) == key }
-        if (prefs.autoWasHandled(key) || alreadyInHistory || url == input) {
+        // A resolve in flight would swallow this link after it is marked handled.
+        if (state is ResolveState.Loading) return false
+        val key = UrlIdentity.of(url)
+        val alreadySaved = store.all().any { it.sourceId == key }
+        if (prefs.autoWasHandled(key) || alreadySaved || url == input) {
             prefs.markAutoHandled(key)
             return false
         }
@@ -260,9 +264,6 @@ class SnagViewModel(application: Application) : AndroidViewModel(application) {
         resolve(url, autoSave = true)
         return true
     }
-
-    private fun autoKey(url: String): String =
-        url.substringBefore('?').substringBefore('#').trimEnd('/')
 
     private fun isAutoUrl(url: String): Boolean {
         if (TikTokProfileUrl.handle(url) != null) return true
@@ -480,21 +481,26 @@ class SnagViewModel(application: Application) : AndroidViewModel(application) {
         if (pairs.isEmpty()) return
         val entries = pairs.map { (bundle, variant) -> store.create(bundle, variant) }
         store.addAll(entries)
-        DownloadScheduler.enqueue(
-            app,
-            entries.mapIndexed { index, entry ->
-                val (bundle, variant) = pairs[index]
-                DownloadJob(
-                    url = variant.url,
-                    fileName = entry.fileName,
-                    mimeType = entry.mimeType,
-                    historyId = entry.id,
-                    fallbackUrl = variant.playbackUrl,
-                    sourceUrl = bundle.sourceUrl,
-                    ytDlpFormat = variant.downloadFormatId,
-                )
-            },
-        )
+        val jobs = entries.mapIndexed { index, entry ->
+            val (bundle, variant) = pairs[index]
+            DownloadJob(
+                url = variant.url,
+                fileName = entry.fileName,
+                mimeType = entry.mimeType,
+                historyId = entry.id,
+                fallbackUrl = variant.playbackUrl,
+                sourceUrl = bundle.sourceUrl,
+                ytDlpFormat = variant.downloadFormatId,
+            )
+        }
+        try {
+            DownloadScheduler.enqueue(app, jobs)
+        } catch (t: Throwable) {
+            // Queueing failed (usually no room to write the payload). Fail the rows that
+            // were already inserted instead of leaving them queued forever or crashing.
+            entries.forEach { store.update(it.id, DownloadStatus.FAILED, error = "Could not queue") }
+            message = "Could not start the download"
+        }
         refreshHistory()
     }
 

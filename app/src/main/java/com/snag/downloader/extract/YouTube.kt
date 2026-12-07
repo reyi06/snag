@@ -80,13 +80,19 @@ internal object YouTubeClient {
     /** Force a yt-dlp refresh and let an extractor retry immediately. */
     suspend fun forceRefresh(context: Context): Boolean = withContext(Dispatchers.IO) {
         if (!initialized) initialize(context)
+        // Keep the same cooldown as the background refresh: a batch of blocked posts
+        // otherwise triggers one full yt-dlp update per link.
+        val prefs = context.getSharedPreferences("snag_ytdlp", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_attempt", 0L) < RETRY_INTERVAL_MS) return@withContext false
+        prefs.edit().putLong("last_attempt", now).apply()
         updateMutex.withLock {
             runCatching {
                 YoutubeDL.getInstance().updateYoutubeDL(
                     context.applicationContext,
                     YoutubeDL.UpdateChannel.STABLE,
                 )
-            }.isSuccess
+            }.isSuccess.also { if (it) prefs.edit().putLong("last_check", now).apply() }
         }
     }
 
@@ -98,6 +104,7 @@ internal object YouTubeClient {
             addOption("--no-warnings")
         }
         val info = YoutubeDL.getInstance().getInfo(request)
+        infoCache.entries.removeAll { now - it.value.at >= CACHE_TTL_MS }
         infoCache[url] = CachedInfo(info, now)
         info
     }
@@ -360,10 +367,18 @@ object YouTubePlaylistUrl {
     fun isPlaylist(url: String): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return false
         if (uri.path == "/playlist") return true
-        val query = uri.query.orEmpty()
-        return query.split('&').any { it.startsWith("list=") } &&
-            query.split('&').none { it.startsWith("v=") }
+        val query = uri.query.orEmpty().split('&')
+        if (query.none { it.startsWith("list=") }) return false
+        // A single video that carries list= (watch links copied from a mix or playlist)
+        // must resolve as that video, not as the whole playlist.
+        if (query.any { it.startsWith("v=") }) return false
+        val path = uri.path.orEmpty().trimEnd('/')
+        if (VIDEO_PATH.matches(path)) return false
+        if (uri.host.orEmpty().endsWith("youtu.be") && path.trimStart('/').isNotEmpty()) return false
+        return true
     }
+
+    private val VIDEO_PATH = Regex("""^/(shorts|embed|live|v)/[^/]+$""")
 
     fun id(url: String): String? {
         val query = runCatching { URI(url).query }.getOrNull().orEmpty()
