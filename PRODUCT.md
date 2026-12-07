@@ -25,6 +25,7 @@ Used one-handed, often at night, from a share sheet or a copied link. Profiles a
 ## Capabilities and Constraints
 
 - TikTok links and profiles; Instagram and Facebook post links; generic OpenGraph fallback.
+- Optional Instagram sign-in, used only to resolve posts the signed-in account can already see. The session lives in the platform's own WebView cookies; Snag never handles the password.
 - Auto-paste and auto-save supported post links from the clipboard when Snag opens (opt-out).
 - Variant picker, profile batch selection from a creator's own videos (not reposts), background downloads to MediaStore, history.
 - Bookmark profiles for later; opening one reloads the creator's latest public videos and the batch picker.

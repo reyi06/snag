@@ -1,6 +1,6 @@
 # Snag
 
-Snag is an Android media downloader for public social posts. It resolves links on-device, shows the available quality, and saves files to `Downloads/Snag` without ads, accounts, a backend, or an API key.
+Snag is an Android media downloader for public social posts. It resolves links on-device, shows the available quality, and saves files to `Downloads/Snag` without ads, accounts, a backend, or an API key. An optional Instagram sign-in unlocks posts your own account can already see.
 
 Current release: **0.8.3**
 
@@ -9,7 +9,7 @@ Current release: **0.8.3**
 - Saves public TikTok videos, photo carousels, and audio.
 - Saves YouTube videos, YouTube audio, and YouTube playlists through an embedded yt-dlp runtime, including 1080p, 1440p, and 2160p adaptive streams merged with FFmpeg.
 - Loads public TikTok profiles and creator batches without signing in. Profiles use TikTok's creator embed and creator item-list API.
-- Saves Instagram reels, video posts, and photos, including carousel images; Facebook post links remain supported.
+- Saves Instagram reels, video posts, and photos, including carousel images; Facebook post links remain supported. Sign in to Instagram under **Settings** to save private posts your account can already see.
 - Refreshes the bundled yt-dlp binary at most once per day so extractor fixes reach existing installs.
 - Accepts multiple pasted links as one batch and uses the same queue, history, progress, and file manager.
 - Shows an in-app download bar with the current file, percentage, size, and transfer speed while the shared queue runs.

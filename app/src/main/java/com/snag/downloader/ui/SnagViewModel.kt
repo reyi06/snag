@@ -25,6 +25,7 @@ import com.snag.downloader.core.UrlIdentity
 import com.snag.downloader.core.bestVariant
 import com.snag.downloader.data.DownloadStatus
 import com.snag.downloader.data.HistoryEntry
+import com.snag.downloader.data.InstagramSession
 import com.snag.downloader.data.Outcome
 import com.snag.downloader.data.ProfileBookmark
 import com.snag.downloader.data.QualityPreference
@@ -114,6 +115,10 @@ class SnagViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     var tiktokSignedIn by mutableStateOf(TikTokSession.hasSessionCookie())
+        private set
+
+    /** Instagram sign-in exists only to reach posts the signed-in account can already see. */
+    var instagramSignedIn by mutableStateOf(InstagramSession.hasSession())
         private set
 
     /** Transient user-facing note; the root shows it once and clears it. */
@@ -682,6 +687,17 @@ class SnagViewModel(application: Application) : AndroidViewModel(application) {
         TikTokSession.signOut()
         tiktokSignedIn = false
         message = "Signed out of TikTok"
+    }
+
+    fun markInstagramSignedIn() {
+        instagramSignedIn = InstagramSession.hasSession()
+        message = if (instagramSignedIn) "Signed in to Instagram" else "Instagram sign-in didn't complete"
+    }
+
+    fun signOutInstagram() {
+        InstagramSession.signOut()
+        instagramSignedIn = false
+        message = "Signed out of Instagram"
     }
 
     private companion object {

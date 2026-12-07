@@ -8,6 +8,8 @@ Snag is an independent, unofficial utility. It is not affiliated with, endorsed 
 
 Using Snag to access a platform may be subject to that platform's terms of service and community rules. You are responsible for reviewing and following them. Snag does not grant any right to access, download, redistribute, or republish content.
 
+Signing in to a platform inside Snag uses your own account. Requests Snag makes with that session are automated, and a platform may limit or restrict the account in response.
+
 ## Media rights
 
 Download only content you own or have permission to save. Copyright, trademark, privacy, publicity, and other rights may apply to videos, photos, audio, captions, and profile information. Do not use Snag to redistribute content you do not have the right to share.

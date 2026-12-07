@@ -71,6 +71,12 @@
             android:theme="@style/Theme.Snag" />
 
         <activity
+            android:name=".ui.InstagramLoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Snag" />
+
+        <activity
             android:name=".scroll.ClipboardRelayActivity"
             android:exported="false"
             android:excludeFromRecents="true"

@@ -67,6 +67,7 @@ fun SettingsScreen(vm: SnagViewModel) {
     var confirmClear by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val startSignIn = rememberTikTokSignIn { vm.markTikTokSignedIn() }
+    val startInstagramSignIn = rememberInstagramSignIn { vm.markInstagramSignedIn() }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -240,6 +241,39 @@ fun SettingsScreen(vm: SnagViewModel) {
                         text = if (vm.tiktokSignedIn) "Sign out" else "Sign in",
                         onClick = {
                             if (vm.tiktokSignedIn) confirmSignOut = true else startSignIn()
+                        },
+                    )
+                }
+            }
+
+            SnagCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                val colors = snagColors()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Instagram", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            when {
+                                vm.instagramSignedIn -> "Signed in · private posts available"
+                                else -> "Sign in to save private posts"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (vm.instagramSignedIn) colors.accent
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    SnagTextButton(
+                        text = if (vm.instagramSignedIn) "Sign out" else "Sign in",
+                        onClick = {
+                            if (vm.instagramSignedIn) vm.signOutInstagram()
+                            else startInstagramSignIn()
                         },
                     )
                 }

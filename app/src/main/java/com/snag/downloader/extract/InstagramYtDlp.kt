@@ -8,6 +8,7 @@ import com.snag.downloader.core.MediaKind
 import com.snag.downloader.core.MediaVariant
 import com.snag.downloader.core.SourcePlatform
 import com.snag.downloader.core.Strategy
+import com.snag.downloader.data.InstagramSession
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,7 @@ internal class InstagramYtDlpStrategy(private val context: Context) : Strategy {
     private suspend fun fetch(url: String): MediaBundle {
         YouTubeClient.initialize(context)
 
+        val session = InstagramSession.cookieHeader()
         val request = YoutubeDLRequest(url).apply {
             addOption("--no-warnings")
             addOption("--ignore-no-formats-error")
@@ -55,6 +57,9 @@ internal class InstagramYtDlpStrategy(private val context: Context) : Strategy {
             addOption("--playlist-end", MAX_ITEMS)
             addOption("--socket-timeout", 20)
             addOption("--retries", 2)
+            // Private posts and rate-limited pages need the signed-in web session. The
+            // cookie is passed as a header so no secret is ever written to disk.
+            if (session != null) addOption("--add-header", "Cookie: $session")
         }
 
         val response = try {
