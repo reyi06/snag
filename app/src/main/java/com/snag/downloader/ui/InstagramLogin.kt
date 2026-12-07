@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -121,7 +122,11 @@ fun InstagramLoginScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -160,7 +165,9 @@ fun InstagramLoginScreen(
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
-                        userAgentString = Http.UA_MOBILE
+                        // Instagram's mobile web login renders a blank shell inside a
+                        // WebView here; its desktop page is a plain form and does render.
+                        userAgentString = Http.UA_DESKTOP
                         mediaPlaybackRequiresUserGesture = true
                         allowFileAccess = false
                         allowContentAccess = false
